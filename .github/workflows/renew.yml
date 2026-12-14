@@ -40,9 +40,9 @@ jobs:
           PASSWORD: ${{ secrets.PASSWORD }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
-          QQ_APP_ID: ${{ secrets.QQ_APP_ID }}
-          QQ_APP_SECRET: ${{ secrets.QQ_APP_SECRET }}
-          QQ_USER_OPENID: ${{ secrets.QQ_USER_OPENID }}
+          #QQ_APP_ID: ${{ secrets.QQ_APP_ID }}
+          #QQ_APP_SECRET: ${{ secrets.QQ_APP_SECRET }}
+          #QQ_USER_OPENID: ${{ secrets.QQ_USER_OPENID }}
         run: |
           xvfb-run --auto-servernum python3 app.py
 
