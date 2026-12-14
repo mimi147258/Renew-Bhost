@@ -9,6 +9,9 @@ EMAIL         = os.environ.get("EMAIL") or ""           # 邮箱必填，登录�
 PASSWORD      = os.environ.get("PASSWORD") or ""        # 主用密码登录方式, 失败时才使用,必须填写
 TG_CHAT_ID    = os.environ.get("TG_CHAT_ID") or ""      # TG chat id,不填写不通知，需和bot token一起填写生效
 TG_BOT_TOKEN  = os.environ.get("TG_BOT_TOKEN") or ""    # TG bot token 
+QQ_APP_ID     = os.environ.get("QQ_APP_ID") or ""       # QQ 机器人 AppID, 留空或包含"你的"则跳过通知
+QQ_APP_SECRET = os.environ.get("QQ_APP_SECRET") or ""   # QQ 机器人 AppSecret
+QQ_USER_OPENID= os.environ.get("QQ_USER_OPENID") or ""  # QQ 接收用户 OpenID
 
 BASE_URL = "https://bot-hosting.net"
 
@@ -18,7 +21,7 @@ if not (EMAIL and PASSWORD):
 
 # 发送tg通知
 def send_telegram_message(message: str):
-    if not TG_BOT_TOKEN or not TG_CHAT_ID:
+    if not TG_BOT_TOKEN or not TG_CHAT_ID or "你的" in TG_BOT_TOKEN or "你的" in TG_CHAT_ID:
         print("⚠️ Telegram 未配置，跳过通知")
         return
     url = f"https://api.telegram.org/bot{TG_BOT_TOKEN}/sendMessage"
@@ -27,6 +30,47 @@ def send_telegram_message(message: str):
         print("✅ Telegram 通知已发送")
     except Exception as e:
         print(f"❌ Telegram 发送失败: {e}")
+
+# 发送QQ机器人通知
+def send_qq_message(message: str):
+    if (
+        not QQ_APP_ID or not QQ_APP_SECRET or not QQ_USER_OPENID
+        or "你的" in QQ_APP_ID or "你的" in QQ_APP_SECRET or "你的" in QQ_USER_OPENID
+    ):
+        print("⚠️ QQ 机器人未配置，跳过通知")
+        return
+    try:
+        token_resp = requests.post(
+            "https://bots.qq.com/app/getAccessToken",
+            json={"appId": QQ_APP_ID, "clientSecret": QQ_APP_SECRET},
+            timeout=10
+        )
+        token_resp.raise_for_status()
+        access_token = token_resp.json().get("access_token")
+        if not access_token:
+            print(f"❌ QQ 获取 access_token 失败: {token_resp.text}")
+            return
+
+        msg_resp = requests.post(
+            f"https://api.sgroup.qq.com/v2/users/{QQ_USER_OPENID}/messages",
+            headers={
+                "Authorization": f"QQBot {access_token}",
+                "Content-Type": "application/json"
+            },
+            json={"content": message, "msg_type": 0},
+            timeout=10
+        )
+        if msg_resp.status_code in (200, 201, 202):
+            print("✅ QQ 通知已发送")
+        else:
+            print(f"❌ QQ 发送失败 ({msg_resp.status_code}): {msg_resp.text}")
+    except Exception as e:
+        print(f"❌ QQ 发送失败: {e}")
+
+# 统一发送通知
+def send_notify(message: str):
+    send_telegram_message(message)
+    send_qq_message(message)
 
 # 通知格式
 def format_notification(status: str, extra: str = "", error: str = "", expiry_date: str = "") -> str:
@@ -416,7 +460,7 @@ def main():
                     print(f"❌ Password 登录过程异常: {type(e).__name__}: {str(e)[:150]}")
 
         if not login_ok:
-            send_telegram_message(format_notification("❌ 登录失败", error="Password 登录失败"))
+            send_notify(format_notification("❌ 登录失败", error="Password 登录失败"))
             return
 
         # 提取当前到期日期
@@ -466,7 +510,7 @@ def main():
                 sb.sleep(15)  # 等待模态框加载，可能因网络因素加载慢
             except Exception as e:
                 print(f"❌ 点击外部按钮失败: {e}")
-                send_telegram_message(format_notification("❌ 续期失败", error="点击外部续期按钮出错"))
+                send_notify(format_notification("❌ 续期失败", error="点击外部续期按钮出错"))
                 return
 
             # 处理弹窗中的 Turnstile
@@ -487,7 +531,7 @@ def main():
 
             if not turnstile_passed:
                 print("❌ Turnstile 验证最终未通过，脚本退出")
-                send_telegram_message(format_notification("❌ 续期失败", error="Turnstile 验证未通过"))
+                send_notify(format_notification("❌ 续期失败", error="Turnstile 验证未通过"))
                 return
 
             # 点击续期按钮
@@ -521,7 +565,7 @@ def main():
                 print(f"✅ 续期成功！新的倒计时: {new_countdown}")
                 if new_expiry:
                     print(f"📅 新的到期日期: {new_expiry}")
-                send_telegram_message(
+                send_notify(
                     format_notification(
                         "✅ 续期成功",
                         extra=f"⏱️ 可续期时间: {format_countdown(new_countdown)}后",
@@ -531,7 +575,7 @@ def main():
             else:
                 if new_expiry and new_expiry != current_expiry:
                     print(f"✅ 续期成功，到期日期已更新为: {new_expiry}")
-                    send_telegram_message(
+                    send_notify(
                         format_notification(
                             "✅ 续期成功",
                             extra="到期日期已更新",
@@ -540,7 +584,7 @@ def main():
                     )
                 else:
                     print("⚠️ 续期结果未知，到期日期未变化，请手动检查")
-                    send_telegram_message(
+                    send_notify(
                         format_notification(
                             "⚠️ 续期可能未成功",
                             extra="请登录后台检查",
@@ -552,7 +596,7 @@ def main():
             if countdown_text:
                 friendly = format_countdown(countdown_text)
                 print(f"⏳ 未到续期时间，倒计时: {countdown_text} ({friendly})")
-                send_telegram_message(
+                send_notify(
                     format_notification(
                         "⏳ 未到续期时间",
                         extra=f"⏱️ 可续期时间: {friendly}后",
@@ -561,7 +605,7 @@ def main():
                 )
             else:
                 print("ℹ️ 未找到续期按钮或倒计时，状态未知")
-                send_telegram_message(
+                send_notify(
                     format_notification(
                         "ℹ️ 无需续期",
                         extra="当前状态未知，请手动检查",
