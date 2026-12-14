@@ -41,7 +41,7 @@ def send_qq_message(message: str):
         return
     try:
         token_resp = requests.post(
-            "https://bots.qq.com/app/getAccessToken",
+            "https://bots.qq.com/app/getAppAccessToken",
             json={"appId": QQ_APP_ID, "clientSecret": QQ_APP_SECRET},
             timeout=10
         )
